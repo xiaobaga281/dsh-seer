@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Input predictions",
+    "description": "Predicts your next message after an assistant reply as ghost text in the composer; Tab inserts it as a draft. Supports writing-style samples, multi-candidate switching and streaming preview."
+  }
+}

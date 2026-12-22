@@ -1,0 +1,59 @@
+{
+  "name": "dsh-seer",
+  "version": "2.3.3",
+  "description": "Predicts your next chat message in DeepSeek Harness as ghost text (Tab to insert), with writing-style samples and optional multi-candidate and streaming preview.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xiaobaga281/dsh-seer.git"
+  },
+  "homepage": "https://github.com/xiaobaga281/dsh-seer#readme",
+  "bugs": {
+    "url": "https://github.com/xiaobaga281/dsh-seer/issues"
+  },
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/client.test.js test/server.test.js",
+    "check": "node --check client.js && node --check index.js"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.3.0-rc.1 <0.4.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
+  "keywords": ["dsh", "deepseek-harness", "plugin", "seer", "input-prediction", "ghost-text"],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ]
+    }
+  }
+}
