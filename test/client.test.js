@@ -287,26 +287,30 @@ test('editing and IME composition hide the ghost without aborting; clearing the 
   }
 });
 
-test('the ghost uses a non-expanding official overlay with a single-line text and Tab hint', async (t) => {
+test('the ghost wraps fully in the composer overlay without resizing the single-line composer', async (t) => {
   const client = await setup(t);
   await ready(client, '一个可接受的建议');
   const ghost = client.ghost();
   assert.equal(ghost.props['data-dsh-seer'], 'ghost');
-  const text = ghost.props.children[0];
+  const wrap = ghost.props.children[0];
+  assert.equal(wrap.props.style.display, undefined);
+  assert.equal(wrap.props.style.whiteSpace, 'pre-wrap');
+  assert.equal(wrap.props.style.overflowWrap, 'anywhere');
+  assert.equal(wrap.props.style.WebkitLineClamp, undefined);
+  const text = wrap.props.children[0];
   assert.equal(text.props['data-dsh-seer'], 'text');
   assert.deepEqual(text.props.children, ['一个可接受的建议']);
-  assert.equal(text.props.style.flex, 1);
-  assert.equal(text.props.style.whiteSpace, 'nowrap');
-  assert.equal(text.props.style.textOverflow, 'ellipsis');
-  assert.equal(ghost.props.style.gap, '8px');
+  assert.equal(ghost.props.style.margin, '4px 12px 0 14px');
   assert.equal(ghost.props['data-previewed'], undefined);
-  const hint = ghost.props.children[1];
+  const hint = wrap.props.children[1];
   assert.equal(hint.props['data-dsh-seer'], 'hint');
-  assert.equal(hint.props.style.marginInlineStart, undefined);
+  assert.equal(hint.props.style.marginLeft, '8px');
+  assert.equal(hint.props.style.display, 'inline-block');
   const style = client.document.getElementById('dsh-seer-style');
   assert.ok(style?.textContent.includes('[data-dsh-seer="ghost"]'));
   assert.ok(style.textContent.includes(':not([data-previewed])'));
-  assert.equal(style.textContent.includes('min-height'), false);
+  assert.ok(style.textContent.includes('[data-input-scroll]'));
+  assert.ok(style.textContent.includes('[data-composer-overlay]{position:relative;inset:auto;height:auto;min-height:36px'));
   assert.equal(style.textContent.includes('[data-composer-input]'), false);
   client.dispose();
   assert.equal(client.document.getElementById('dsh-seer-style'), null);
@@ -432,14 +436,14 @@ test('streaming preview paints partial text but only lets Tab insert after compl
   stream.push({ type: 'preview', text: '请补充' });
   await client.flush();
   assert.equal(client.ghostText(), '请补充');
-  assert.equal(client.ghostHint(), 'prediction.generating');
+  assert.equal(client.ghostHint(), '');
   assert.equal(client.ghost().props['data-phase'], 'preview');
   assert.equal(client.ghost().props['data-previewed'], 'true');
-  const previewKey = client.ghost().props.children[0].props.key;
+  const previewKey = client.ghost().props.children[0].props.children[0].props.key;
   stream.push({ type: 'preview', text: '请补充登录' });
   await client.flush();
   assert.equal(client.ghostText(), '请补充登录');
-  assert.equal(client.ghost().props.children[0].props.key, previewKey);
+  assert.equal(client.ghost().props.children[0].props.children[0].props.key, previewKey);
   const earlyTab = await client.event('keydown', { key: 'Tab' });
   assert.equal(earlyTab.defaultPrevented, false);
   assert.equal(client.inserted.length, 0);
@@ -450,7 +454,7 @@ test('streaming preview paints partial text but only lets Tab insert after compl
   assert.equal(client.ghostHint(), 'prediction.pressTabToAccept');
   assert.equal(client.ghost().props['data-phase'], 'ready');
   assert.equal(client.ghost().props['data-previewed'], 'true');
-  assert.equal(client.ghost().props.children[0].props.key, previewKey);
+  assert.equal(client.ghost().props.children[0].props.children[0].props.key, previewKey);
   const tab = await client.event('keydown', { key: 'Tab' });
   assert.equal(tab.defaultPrevented, true);
   assert.equal(client.inserted.at(-1).text, '请补充登录失败的提示。');

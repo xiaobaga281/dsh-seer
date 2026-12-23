@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const NS = 'dsh-seer', ROUTE = '/dsh-seer/predict', STYLE_ID = 'dsh-seer-style';
 
     const zh = {
-      'prediction.pressTabToAccept': '按 Tab 填入', 'prediction.cycleHint': '↑↓ 切换', 'prediction.generating': '正在生成…',
+      'prediction.pressTabToAccept': '按 Tab 填入', 'prediction.cycleHint': '↑↓ 切换',
       'settings.title': '显示输入预测',
       'settings.description': '回复后预测下一条消息，按 Tab 填入',
       'settings.error': '未能保存设置，请稍后重试',
@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
       'detail.streaming.title': '流式预览', 'detail.streaming.description': '生成时实时显示',
     };
     const en = {
-      'prediction.pressTabToAccept': 'Press Tab to insert', 'prediction.cycleHint': '↑↓ to switch', 'prediction.generating': 'Generating…',
+      'prediction.pressTabToAccept': 'Press Tab to insert', 'prediction.cycleHint': '↑↓ to switch',
       'settings.title': 'Show input predictions',
       'settings.description': 'Suggest your next message after a reply; press Tab to insert',
       'settings.error': 'Could not save the setting. Try again.',
@@ -28,20 +28,20 @@ window.__ModuleLoader__.load({
     };
 
     const CSS = '[data-composer-card]:has([data-dsh-seer="ghost"]) [data-composer-placeholder]{display:none!important}'
+      + '[data-composer-card]:has([data-dsh-seer="ghost"]) > [data-composer-overlay]{position:relative;inset:auto;height:auto;min-height:36px;pointer-events:none}'
+      + '[data-composer-card]:has([data-dsh-seer="ghost"]) [data-input-scroll]{position:absolute;width:0;height:0;min-height:0;max-height:0;margin:0;overflow:hidden;pointer-events:none}'
       + '@keyframes dsh-seer-in{from{opacity:0;transform:translateY(2px)}}'
       + '@keyframes dsh-seer-swap{from{opacity:.2;transform:translateX(4px)}}'
-      + '@keyframes dsh-seer-pulse{50%{opacity:.45}}'
       + '[data-dsh-seer="ghost"]{animation:dsh-seer-in .16s ease-out}'
       + '[data-dsh-seer="ghost"][data-phase="ready"]:not([data-previewed]) [data-dsh-seer="text"]{animation:dsh-seer-swap .14s ease-out}'
-      + '[data-dsh-seer="ghost"][data-phase="preview"] [data-dsh-seer="hint"]{animation:dsh-seer-pulse 1.1s ease-in-out infinite}'
-      + '@media(prefers-reduced-motion:reduce){[data-dsh-seer="ghost"],[data-dsh-seer="ghost"] [data-dsh-seer="text"],[data-dsh-seer="ghost"] [data-dsh-seer="hint"]{animation:none}}';
+      + '@media(prefers-reduced-motion:reduce){[data-dsh-seer="ghost"],[data-dsh-seer="ghost"] [data-dsh-seer="text"]{animation:none}}';
     const hiddenStyle = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
     const ghostStyle = {
-      position: 'absolute', top: '12px', left: '14px', right: '12px', zIndex: 1, display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0,
+      margin: '4px 12px 0 14px', minWidth: 0,
       color: 'var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary, #8a8f98))', pointerEvents: 'none', userSelect: 'none',
     };
-    const ghostTextStyle = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
-    const hintStyle = { flexShrink: 0, fontSize: '11px', lineHeight: '16px', whiteSpace: 'nowrap', opacity: 0.75 };
+    const ghostWrapStyle = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word' };
+    const hintStyle = { display: 'inline-block', marginLeft: '8px', fontSize: '11px', lineHeight: '16px', whiteSpace: 'nowrap', opacity: 0.75 };
     const rowStyle = { display: 'flex', alignItems: 'center', gap: '8px', padding: '16px 0', borderBottom: '0.5px solid var(--dsw-alias-border-l2)' };
     const labelStyle = { display: 'flex', flexDirection: 'column', flex: 1, gap: '4px', minWidth: 0, paddingRight: '48px' };
     const titleStyle = { color: 'var(--dsw-alias-label-primary)', fontSize: '14px', fontWeight: 400, lineHeight: '22px' };
@@ -199,13 +199,13 @@ window.__ModuleLoader__.load({
       const enabled = useEnabled((value) => value !== false), multi = useMultiCandidate((value) => value === true);
       if (!enabled || state.hidden || (state.phase !== 'ready' && state.phase !== 'preview') || state.sessionId !== sessionId || state.text === '') return null;
       const text = multi ? state.text : (state.items[0] ?? state.text);
-      const hint = state.phase === 'preview' ? t('prediction.generating')
-        : multi && state.items.length > 1
-          ? `${state.index + 1}/${state.items.length} · ${t('prediction.cycleHint')} · ${t('prediction.pressTabToAccept')}`
-          : t('prediction.pressTabToAccept');
+      const hint = multi && state.items.length > 1
+        ? `${state.index + 1}/${state.items.length} · ${t('prediction.cycleHint')} · ${t('prediction.pressTabToAccept')}`
+        : t('prediction.pressTabToAccept');
       return h('div', { 'data-dsh-seer': 'ghost', 'data-phase': state.phase, ...(state.previewed ? { 'data-previewed': 'true' } : {}), 'aria-hidden': true, style: ghostStyle },
-        h('span', { key: state.index, 'data-dsh-seer': 'text', style: ghostTextStyle }, text),
-        h('span', { 'data-dsh-seer': 'hint', style: hintStyle }, hint));
+        h('div', { style: ghostWrapStyle },
+          h('span', { key: state.index, 'data-dsh-seer': 'text' }, text),
+          state.phase === 'preview' ? null : h('span', { 'data-dsh-seer': 'hint', style: hintStyle }, hint)));
     }
 
     function SeerDock(props) {
