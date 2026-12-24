@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-seer',
   factory(require) {
     const React = require('react');
-    const { Switch } = require('@deepseek-ai/dsh-client-ui-primitives/client');
+    const { Switch, Menu, IconChevronDownOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives/client');
     const h = React.createElement;
     const NS = 'dsh-seer', ROUTE = '/dsh-seer/predict', STYLE_ID = 'dsh-seer-style';
 
@@ -13,6 +13,8 @@ window.__ModuleLoader__.load({
       'settings.title': '显示输入预测',
       'settings.description': '回复后预测下一条消息，按 Tab 填入',
       'settings.error': '未能保存设置，请稍后重试',
+      'detail.predictionModel.title': '预测模型', 'detail.predictionModel.follow': '跟随当前会话',
+      'detail.predictionModel.placeholder': 'provider:model（留空跟随会话）',
       'detail.styleSamples.title': '学习写作风格', 'detail.styleSamples.description': '从历史消息学习你的表达风格',
       'detail.multiCandidate.title': '多候选预测', 'detail.multiCandidate.description': '最多 3 条，按 ↑/↓ 切换',
       'detail.streaming.title': '流式预览', 'detail.streaming.description': '生成时实时显示',
@@ -22,6 +24,8 @@ window.__ModuleLoader__.load({
       'settings.title': 'Show input predictions',
       'settings.description': 'Suggest your next message after a reply; press Tab to insert',
       'settings.error': 'Could not save the setting. Try again.',
+      'detail.predictionModel.title': 'Prediction model', 'detail.predictionModel.follow': 'Follow current session',
+      'detail.predictionModel.placeholder': 'provider:model (empty follows session)',
       'detail.styleSamples.title': 'Learn writing style', 'detail.styleSamples.description': 'Learn your tone and wording from earlier messages',
       'detail.multiCandidate.title': 'Multiple candidates', 'detail.multiCandidate.description': 'Up to 3 options, switch with ↑/↓',
       'detail.streaming.title': 'Streaming preview', 'detail.streaming.description': 'Show text as it is generated',
@@ -30,6 +34,16 @@ window.__ModuleLoader__.load({
     const CSS = '[data-composer-card]:has([data-dsh-seer="ghost"]) [data-composer-placeholder]{display:none!important}'
       + '[data-composer-card]:has([data-dsh-seer="ghost"]) > [data-composer-overlay]{position:relative;inset:auto;height:auto;min-height:36px;pointer-events:none}'
       + '[data-composer-card]:has([data-dsh-seer="ghost"]) [data-input-scroll]{position:absolute;width:0;height:0;min-height:0;max-height:0;margin:0;overflow:hidden;pointer-events:none}'
+      + '[data-dsh-seer="model-trigger"]{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:36px;padding:0 14px;border:0;border-radius:var(--dsw-radius-md,8px);background-color:var(--dsw-alias-bg-module-platform,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer;text-align:left}'
+      + '[data-dsh-seer="model-trigger"]>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+      + '[data-dsh-seer="model-trigger"]>svg{flex:none}'
+      + '[data-dsh-seer="model-trigger"]:hover:enabled{background-color:var(--dsw-alias-interactive-bg-hover)}'
+      + '[data-dsh-seer="model-trigger"]:disabled{color:var(--dsw-alias-label-tertiary);cursor:default}'
+      + '[data-dsh-seer="model-select"]{appearance:none;-webkit-appearance:none;height:36px;width:100%;min-width:0;padding:0 32px 0 14px;border:0;border-radius:var(--dsw-radius-md,8px);background-color:var(--dsw-alias-bg-module-platform,rgba(127,127,127,.12));background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 12 12%27 fill=%27none%27%3E%3Cpath d=%27M2.5 4.5 6 8l3.5-3.5%27 stroke=%27%238a8f98%27 stroke-width=%271.3%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer;text-overflow:ellipsis}'
+      + '[data-dsh-seer="model-select"] option,[data-dsh-seer="model-select"] optgroup{background-color:var(--dsw-alias-bg-module-platform,#1e1e1e);color:var(--dsw-alias-label-primary,#f2f2f2)}'
+      + '[data-dsh-seer="model-select"]:hover:enabled,[data-dsh-seer="model-input"]:hover:enabled{background-color:var(--dsw-alias-interactive-bg-hover)}'
+      + '[data-dsh-seer="model-select"]:disabled,[data-dsh-seer="model-input"]:disabled{color:var(--dsw-alias-label-tertiary);cursor:default}'
+      + '[data-dsh-seer="model-input"]{height:36px;width:100%;min-width:0;padding:0 12px;border:0;border-radius:var(--dsw-radius-md,8px);background-color:var(--dsw-alias-bg-module-platform,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary);font:inherit;box-sizing:border-box}'
       + '@keyframes dsh-seer-in{from{opacity:0;transform:translateY(2px)}}'
       + '@keyframes dsh-seer-swap{from{opacity:.2;transform:translateX(4px)}}'
       + '[data-dsh-seer="ghost"]{animation:dsh-seer-in .16s ease-out}'
@@ -124,7 +138,7 @@ window.__ModuleLoader__.load({
         return {
           synced,
           ref: {
-            getSnapshot: () => { const value = synced.getSnapshot(); return typeof value === 'boolean' ? value : fallback; },
+            getSnapshot: () => { const value = synced.getSnapshot(); return typeof value === typeof fallback ? value : fallback; },
             subscribe: (listener) => synced.subscribe(listener),
           },
         };
@@ -373,14 +387,97 @@ window.__ModuleLoader__.load({
       return toggleRow({ field: 'enabled', row: 'settings-row', title: t('settings.title'), description: t('settings.description'), checked: enabled, toggle, t });
     }
 
-    function SeerPluginSettings({ view, useStyleSamples, setStyleSamples, useMultiCandidate, setMultiCandidate, useStreaming, setStreaming, t }) {
+    const noopSubscribe = () => () => {};
+    const EMPTY_CATALOG = Object.freeze({ status: 'idle', value: null, error: null });
+    const emptyCatalogSnapshot = () => EMPTY_CATALOG;
+
+    function SeerPluginSettings({ view, modelCatalog, usePredictionModel, setPredictionModel, useStyleSamples, setStyleSamples, useMultiCandidate, setMultiCandidate, useStreaming, setStreaming, t }) {
+      const binding = React.useSyncExternalStore(modelCatalog?.subscribe ?? noopSubscribe, modelCatalog?.getSnapshot ?? emptyCatalogSnapshot);
+      const catalogStore = binding?.store ?? null;
+      const catalog = React.useSyncExternalStore(catalogStore?.subscribe ?? noopSubscribe, catalogStore?.getSnapshot ?? emptyCatalogSnapshot);
+      const predictionModel = usePredictionModel((value) => typeof value === 'string' ? value : '');
       const styleSamples = useStyleSamples((value) => value !== false);
       const multi = useMultiCandidate((value) => value === true);
       const streaming = useStreaming((value) => value === true);
+      const modelSave = useToggle(setPredictionModel);
       const toggles = [useToggle(setStyleSamples), useToggle(setMultiCandidate), useToggle(setStreaming)];
+      const [draftModel, setDraftModel] = React.useState(predictionModel);
+      const [modelMenuOpen, setModelMenuOpen] = React.useState(false);
+      React.useEffect(() => { setDraftModel(predictionModel); }, [predictionModel]);
+      React.useEffect(() => {
+        if (binding !== null && catalog?.status === 'idle') void Promise.resolve(binding.load?.()).catch(() => {});
+      }, [binding, catalog?.status]);
       if (view === 'summary') return null;
+      const groups = Array.isArray(catalog?.value?.groups)
+        ? catalog.value.groups.filter((group) => group !== null && typeof group === 'object' && typeof group.id === 'string' && Array.isArray(group.models))
+        : [];
+      const selectableGroups = groups.map((group) => ({
+        id: group.id, name: group.name || group.id,
+        models: group.models.filter((model) => model !== null && typeof model === 'object' && typeof model.id === 'string'),
+      })).filter((group) => group.models.length > 0);
+      const known = predictionModel === '' || selectableGroups.some((group) => group.models.some((model) => `${group.id}:${model.id}` === predictionModel));
+      const commitModel = (raw) => {
+        const next = typeof raw === 'string' ? raw.trim() : '';
+        if (next !== predictionModel) modelSave.change(next);
+      };
+      let selectedLabel = t('detail.predictionModel.follow');
+      if (predictionModel !== '') {
+        selectedLabel = predictionModel;
+        for (const group of selectableGroups) {
+          const match = group.models.find((model) => `${group.id}:${model.id}` === predictionModel);
+          if (match !== undefined) { selectedLabel = match.name || match.id; break; }
+        }
+      }
+      let control;
+      if (binding !== null && typeof Menu === 'function') {
+        const items = [{ id: '', label: t('detail.predictionModel.follow') }];
+        if (predictionModel !== '' && !known) items.push({ id: predictionModel, label: predictionModel });
+        for (const group of selectableGroups) {
+          items.push({ type: 'label', id: `group:${group.id}`, text: group.name });
+          for (const model of group.models) items.push({ id: `${group.id}:${model.id}`, label: model.name || model.id });
+        }
+        const open = modelMenuOpen && !modelSave.busy;
+        control = h(Menu, {
+          open, onClose: () => setModelMenuOpen(false), items, selectedId: predictionModel,
+          portal: true, autoFocus: true, align: 'end', minWidthFromAnchor: true,
+          onSelect: (key) => {
+            setModelMenuOpen(false);
+            if (key !== predictionModel) modelSave.change(key);
+          },
+          anchor: h('button', {
+            type: 'button', 'data-dsh-seer': 'model-trigger', 'aria-label': t('detail.predictionModel.title'),
+            'aria-haspopup': 'menu', 'aria-expanded': open, disabled: modelSave.busy,
+            onClick: () => setModelMenuOpen((value) => !value),
+          }, h('span', null, selectedLabel), h(IconChevronDownOutlineRegular ?? 'span', { 'aria-hidden': true })),
+        });
+      } else if (binding !== null) {
+        const options = [h('option', { key: '', value: '' }, t('detail.predictionModel.follow'))];
+        if (predictionModel !== '' && !known) options.push(h('option', { key: predictionModel, value: predictionModel }, predictionModel));
+        for (const group of selectableGroups) {
+          options.push(h('optgroup', { key: group.id, label: group.name },
+            group.models.map((model) => h('option', { key: `${group.id}:${model.id}`, value: `${group.id}:${model.id}` }, model.name || model.id))));
+        }
+        control = h('select', {
+          'data-dsh-seer': 'model-select', 'aria-label': t('detail.predictionModel.title'), value: predictionModel, disabled: modelSave.busy,
+          onChange: (event) => commitModel(event?.target?.value),
+        }, options);
+      } else {
+        control = h('input', {
+          'data-dsh-seer': 'model-input', type: 'text', 'aria-label': t('detail.predictionModel.title'), placeholder: t('detail.predictionModel.placeholder'),
+          value: draftModel, disabled: modelSave.busy,
+          onChange: (event) => setDraftModel(typeof event?.target?.value === 'string' ? event.target.value : ''),
+          onBlur: () => commitModel(draftModel),
+          onKeyDown: (event) => { if (event?.key === 'Enter') { event.preventDefault?.(); commitModel(draftModel); } },
+        });
+      }
+      const modelRow = h('div', { 'data-dsh-seer': 'plugin-setting', 'data-field': 'predictionModel', style: rowStyle },
+        h('div', { style: { ...labelStyle, paddingRight: '16px' } }, h('div', { style: titleStyle }, t('detail.predictionModel.title'))),
+        h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flex: '0 1 220px', minWidth: 0 } },
+          control,
+          modelSave.failed && h('div', { role: 'alert', style: errorStyle }, t('settings.error'))));
       const rows = [['styleSamples', styleSamples], ['multiCandidate', multi], ['streaming', streaming]];
       return h('div', { 'data-dsh-seer': 'plugin-settings', style: { display: 'flex', flexDirection: 'column' } },
+        modelRow,
         rows.map(([field, checked], index) => toggleRow({
           field, row: 'plugin-setting', title: t(`detail.${field}.title`), description: t(`detail.${field}.description`), checked, toggle: toggles[index], t,
         })));
@@ -391,14 +488,22 @@ window.__ModuleLoader__.load({
     function apply(ctx, config) {
       ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'dsh-seer: dictionaries');
       const prediction = createPrediction();
-      const defaults = { enabled: true, multiCandidate: false, streaming: false, styleSamples: true };
+      const defaults = { enabled: true, predictionModel: '', multiCandidate: false, streaming: false, styleSamples: true };
       const preferences = Object.fromEntries(Object.entries(defaults).map(([field, fallback]) => [field, resolvePreference(config, field, fallback)]));
       const hooks = Object.fromEntries(Object.entries(preferences).map(([field, preference]) => [field, preference.ref]));
       const form = ctx.configForms.get(NS);
       const setters = Object.fromEntries(Object.entries(preferences).map(([field, preference]) => [field, preference.synced !== null
-        ? async (next) => { if (!await form.set(field, next === true)) throw new Error('setting was not accepted'); }
-        : async (next) => { preference.ref.set(next === true); }]));
+        ? async (next) => { if (!await form.set(field, next)) throw new Error('setting was not accepted'); }
+        : async (next) => { preference.ref.set(next); }]));
       const face = () => ({ predict: requestPrediction, prediction, hooks });
+      const modelCatalog = createBox(null);
+      if (typeof ctx.inject === 'function') ctx.inject(['modelDirectories'], (scope) => {
+        const service = scope?.modelDirectories;
+        if (!service?.catalogState) return;
+        const binding = { store: service.catalogState, load: () => service.readCatalog() };
+        modelCatalog.set(binding);
+        scope.effect?.(() => () => { if (modelCatalog.getSnapshot() === binding) modelCatalog.set(null); }, 'dsh-seer: model catalog');
+      });
 
       ctx.effect(() => {
         const style = document.createElement('style');
@@ -411,7 +516,10 @@ window.__ModuleLoader__.load({
       slot('conversation.input.overlay', { id: 'dsh-seer', order: 5, inject: face }, SeerGhost);
       slot('conversation.input.dock', { id: 'dsh-seer', order: 12, inject: face }, SeerDock);
       slot('plugins.bundle.config', {
-        key: 'dsh-seer', inject: () => ({ hooks, setStyleSamples: setters.styleSamples, setMultiCandidate: setters.multiCandidate, setStreaming: setters.streaming }),
+        key: 'dsh-seer', inject: () => ({
+          hooks, modelCatalog, setPredictionModel: setters.predictionModel, setStyleSamples: setters.styleSamples,
+          setMultiCandidate: setters.multiCandidate, setStreaming: setters.streaming,
+        }),
       }, SeerPluginSettings);
       slot('settings.general.group.interaction.item', { id: 'dsh-seer', order: 10, inject: () => ({ hooks, setEnabled: setters.enabled }) }, SeerSettings);
       ctx.effect(() => () => prediction.clear(), 'dsh-seer: cleanup');

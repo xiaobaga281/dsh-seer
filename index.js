@@ -35,6 +35,7 @@ const schemastery = hostRequire('@deepseek-ai/schemastery');
 const z = schemastery?.default ?? schemastery;
 export const Config = z?.object === undefined ? undefined : z.object({
   enabled: z.boolean().default(true).description('Show predictions').volatile(),
+  predictionModel: z.string().default('').description('Prediction model as provider:model; empty follows the current Session').volatile(),
   multiCandidate: z.boolean().default(false).description('Multiple candidates, switch with Up/Down').volatile(),
   streaming: z.boolean().default(false).description('Stream prediction preview').volatile(),
   styleSamples: z.boolean().default(true).description('Use your writing style samples').volatile(),
@@ -158,7 +159,18 @@ const validRoute = (config) => {
   const model = typeof config?.model === 'string' ? config.model.trim() : '';
   return provider !== '' && model !== '' ? { provider, model } : undefined;
 };
-function resolveRoute(ctx, session, events) {
+const modelChoice = (value) => {
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim(), separator = text.indexOf(':');
+  return separator > 0 ? validRoute({ provider: text.slice(0, separator), model: text.slice(separator + 1) }) : undefined;
+};
+function resolveRoute(ctx, session, events, configured) {
+  const choice = typeof configured === 'string' ? configured.trim() : '';
+  if (choice !== '') {
+    const chosen = modelChoice(choice);
+    if (chosen === undefined) throw httpError('The configured prediction model is invalid; use provider:model', 409);
+    return chosen;
+  }
   const direct = validRoute(session?.requestHeader?.()?.config);
   if (direct !== undefined) return direct;
   for (let index = events.length - 1; index >= 0; index -= 1) {
@@ -172,7 +184,7 @@ const settingFromConfig = (config, field, fallback) => {
   try {
     const value = config?.[field];
     const plain = value !== null && typeof value === 'object' && typeof value.get === 'function' ? value.get() : value;
-    return typeof plain === 'boolean' ? plain : fallback;
+    return typeof plain === typeof fallback ? plain : fallback;
   } catch { return fallback; }
 };
 
@@ -268,12 +280,13 @@ async function predict(ctx, runtime, sessionId, signal, options) {
   if (transcript === '') return emptyResult('empty-thread');
   if (lastSpeaker(events) !== 'assistant') return emptyResult('awaiting-reply');
   const style = runtime.styleSamples() ? stylePromptOf(events) : '';
-  const key = `${sessionId}:${multi ? 'm' : 's'}${style === '' ? '' : 't'}:${createHash('sha1').update(style === '' ? transcript : `${transcript}\n${style}`).digest('base64url')}`;
+  const route = resolveRoute(ctx, session, events, runtime.predictionModel());
+  const routeKey = route === undefined ? '' : `${route.provider}:${route.model}`;
+  const key = `${sessionId}:${multi ? 'm' : 's'}${style === '' ? '' : 't'}:${routeKey}:${createHash('sha1').update(style === '' ? transcript : `${transcript}\n${style}`).digest('base64url')}`;
   const hit = cacheRead(runtime.cache, key);
   if (hit !== undefined) return { ...hit, cached: true };
   if (cachedOnly) return emptyResult('cache-miss');
 
-  const route = resolveRoute(ctx, session, events);
   if (route === undefined) throw httpError('No model route is available for this Session', 409);
   const ask = multi ? 'Predict up to 3 distinct next messages for the user, one per line. Return SKIP if none.'
     : "Predict the user's next message. Return only that message, or SKIP.";
@@ -385,8 +398,9 @@ export function apply(ctx, config) {
   const setting = (field, fallback) => () => settingFromConfig(config, field, fallback);
   const runtime = {
     token: randomBytes(32).toString('base64url'), cache: new Map(),
-    enabled: setting('enabled', true), multiCandidate: setting('multiCandidate', false),
-    streaming: setting('streaming', false), styleSamples: setting('styleSamples', true),
+    enabled: setting('enabled', true), predictionModel: setting('predictionModel', ''),
+    multiCandidate: setting('multiCandidate', false), streaming: setting('streaming', false),
+    styleSamples: setting('styleSamples', true),
   };
   ctx.inject(['webServer'], (scope) => {
     scope.effect(() => scope.webServer.register({

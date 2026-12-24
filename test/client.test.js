@@ -353,6 +353,113 @@ test('plugin detail page shows style samples on by default and the two optional 
   assert.deepEqual(client.requests[2].request, { sessionId: 'session-a', multiCandidate: true, streaming: true });
 });
 
+test('plugin detail page lists catalog models and saves the chosen prediction model', async (t) => {
+  const catalog = {
+    status: 'ready', error: null,
+    value: {
+      groups: [
+        { id: 'deepseek-account', name: 'DeepSeek Account', models: [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }, { id: 'deepseek-chat', name: 'DeepSeek Chat' }] },
+        { id: 'openai', name: 'OpenAI', models: [{ id: 'gpt-4o-mini', name: 'GPT-4o mini' }] },
+      ],
+    },
+  };
+  const client = await setup(t, { catalog });
+  const trigger = client.detailControl('predictionModel', 'model-trigger');
+  assert.ok(trigger);
+  assert.equal(trigger.props['aria-label'], 'detail.predictionModel.title');
+  assert.deepEqual(trigger.props.children[0].props.children, ['detail.predictionModel.follow']);
+  assert.equal(trigger.props['aria-expanded'], false);
+  trigger.props.onClick();
+  await client.flush();
+  assert.equal(client.detailControl('predictionModel', 'model-trigger').props['aria-expanded'], true);
+  assert.ok(client.detailMenuItem('predictionModel', ''));
+  assert.ok(client.detailMenuItem('predictionModel', 'deepseek-account:deepseek-flash'));
+  assert.ok(client.detailMenuItem('predictionModel', 'deepseek-account:deepseek-chat'));
+  const choose = client.detailMenuItem('predictionModel', 'openai:gpt-4o-mini');
+  assert.ok(choose);
+  choose.props.onClick();
+  await client.flush();
+  assert.equal(client.predictionModel(), 'openai:gpt-4o-mini');
+  const updated = client.detailControl('predictionModel', 'model-trigger');
+  assert.deepEqual(updated.props.children[0].props.children, ['GPT-4o mini']);
+  assert.equal(updated.props['aria-expanded'], false);
+  assert.equal(client.detailAlertText('predictionModel'), undefined);
+
+  updated.props.onClick();
+  await client.flush();
+  client.detailMenuItem('predictionModel', '').props.onClick();
+  await client.flush();
+  assert.equal(client.predictionModel(), '');
+  assert.deepEqual(client.detailControl('predictionModel', 'model-trigger').props.children[0].props.children, ['detail.predictionModel.follow']);
+
+  const legacy = await setup(t, { catalog, predictionModel: 'legacy:old-model' });
+  assert.deepEqual(legacy.detailControl('predictionModel', 'model-trigger').props.children[0].props.children, ['legacy:old-model']);
+  legacy.detailControl('predictionModel', 'model-trigger').props.onClick();
+  await legacy.flush();
+  assert.ok(legacy.detailMenuItem('predictionModel', 'legacy:old-model'));
+});
+
+test('native select fallback stays readable when DSH Menu is unavailable', async (t) => {
+  const catalog = {
+    status: 'ready', error: null,
+    value: {
+      groups: [
+        { id: 'deepseek-account', name: 'DeepSeek Account', models: [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }, { id: 'deepseek-chat', name: 'DeepSeek Chat' }] },
+        { id: 'openai', name: 'OpenAI', models: [{ id: 'gpt-4o-mini', name: 'GPT-4o mini' }] },
+      ],
+    },
+  };
+  const client = await setup(t, { catalog, menu: false });
+  const select = client.detailControl('predictionModel', 'model-select');
+  assert.ok(select);
+  assert.equal(select.props.value, '');
+  const options = select.props.children[0];
+  assert.equal(options[0].props.value, '');
+  assert.equal(options[1].type, 'optgroup');
+  assert.equal(options[1].props.label, 'DeepSeek Account');
+  assert.deepEqual(options[1].props.children[0].map((option) => option.props.value), ['deepseek-account:deepseek-flash', 'deepseek-account:deepseek-chat']);
+  select.props.onChange({ target: { value: 'openai:gpt-4o-mini' } });
+  await client.flush();
+  assert.equal(client.predictionModel(), 'openai:gpt-4o-mini');
+  assert.equal(client.detailControl('predictionModel', 'model-select').props.value, 'openai:gpt-4o-mini');
+  const style = client.document.getElementById('dsh-seer-style');
+  assert.ok(style.textContent.includes('[data-dsh-seer="model-select"] option,[data-dsh-seer="model-select"] optgroup'));
+});
+
+test('model catalog loads lazily and falls back to a manual provider:model input', async (t) => {
+  const loaded = await setup(t, {
+    catalog: { status: 'idle', value: null, error: null },
+    catalogAfterRead: { status: 'ready', error: null, value: { groups: [{ id: 'p', name: 'Provider', models: [{ id: 'm', name: 'Model' }] }] } },
+  });
+  assert.equal(loaded.modelReads.length, 1);
+  loaded.detailControl('predictionModel', 'model-trigger').props.onClick();
+  await loaded.flush();
+  assert.ok(loaded.detailMenuItem('predictionModel', 'p:m'));
+
+  const manual = await setup(t);
+  const input = manual.detailControl('predictionModel', 'model-input');
+  assert.ok(input);
+  assert.equal(input.props.value, '');
+  input.props.onChange({ target: { value: ' custom:model ' } });
+  await manual.flush();
+  manual.detailControl('predictionModel', 'model-input').props.onBlur();
+  await manual.flush();
+  assert.equal(manual.predictionModel(), 'custom:model');
+  assert.equal(manual.detailControl('predictionModel', 'model-input').props.value, 'custom:model');
+});
+
+test('failing to save the prediction model keeps the old value and shows an inline alert', async (t) => {
+  const catalog = { status: 'ready', error: null, value: { groups: [{ id: 'p', name: 'Provider', models: [{ id: 'm', name: 'Model' }] }] } };
+  const client = await setup(t, { catalog, formSet: async (field) => field !== 'predictionModel' });
+  client.detailControl('predictionModel', 'model-trigger').props.onClick();
+  await client.flush();
+  client.detailMenuItem('predictionModel', 'p:m').props.onClick();
+  await client.flush();
+  assert.equal(client.predictionModel(), '');
+  assert.deepEqual(client.detailControl('predictionModel', 'model-trigger').props.children[0].props.children, ['detail.predictionModel.follow']);
+  assert.equal(client.detailAlertText('predictionModel'), 'settings.error');
+});
+
 test('detail switch failures keep the old value and show an inline alert', async (t) => {
   const client = await setup(t, { formSet: async (field) => field !== 'streaming' });
   await client.toggleDetail('multiCandidate');

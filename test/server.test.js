@@ -199,6 +199,43 @@ test('resolves the route from the session, latest request header, then default m
   assert.equal(fallback.calls[0].model, 'fast');
 });
 
+test('a configured prediction model overrides the session route and falls back when invalid', async () => {
+  const configured = setup({ config: { predictionModel: ' custom-provider : custom-model ' } });
+  const response = await configured.request();
+  assert.equal(response.statusCode, 200);
+  assert.equal(configured.calls[0].provider, 'custom-provider');
+  assert.equal(configured.calls[0].model, 'custom-model');
+  assert.deepEqual(response.body.model, { provider: 'custom-provider', model: 'custom-model' });
+
+  const noSessionRoute = setup({ route: undefined, config: { predictionModel: { get: () => 'aux:flash' } } });
+  assert.equal((await noSessionRoute.request()).statusCode, 200);
+  assert.equal(noSessionRoute.calls[0].provider, 'aux');
+  assert.equal(noSessionRoute.calls[0].model, 'flash');
+
+  for (const value of ['nocolon', ':model', 'provider:', '   :model']) {
+    const invalid = setup({ config: { predictionModel: value } });
+    const result = await invalid.request();
+    assert.equal(result.statusCode, 409, JSON.stringify(value));
+    assert.match(result.body.error.message, /configured prediction model is invalid/i);
+    assert.equal(invalid.calls.length, 0, 'an invalid configured model must never fall back to another model');
+  }
+  for (const value of ['', '   ']) {
+    const fallback = setup({ config: { predictionModel: value } });
+    assert.deepEqual((await fallback.request()).body.model, route);
+    assert.equal(fallback.calls.length, 1);
+  }
+
+  let chosen = 'p1:m1';
+  const dynamic = setup({ config: { predictionModel: { get: () => chosen } } });
+  await dynamic.request();
+  chosen = 'p2:m2';
+  const second = await dynamic.request();
+  assert.equal(dynamic.calls.length, 2);
+  assert.equal(dynamic.calls[1].provider, 'p2');
+  assert.equal(dynamic.calls[1].model, 'm2');
+  assert.equal(second.body.model.model, 'm2');
+});
+
 test('skips prediction until the latest message is an assistant reply', async () => {
   const userOnly = setup({ events: [user('帮我完成登录功能')] });
   const first = await userOnly.request();

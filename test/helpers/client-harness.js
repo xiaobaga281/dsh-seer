@@ -250,6 +250,7 @@ export async function createClientHarness(options = {}) {
   };
   const fields = {
     enabled: makeField(options.enabled ?? true),
+    predictionModel: makeField(options.predictionModel ?? ''),
     multiCandidate: makeField(options.multiCandidate ?? false),
     streaming: makeField(options.streaming ?? false),
     styleSamples: makeField(options.styleSamples ?? true),
@@ -259,16 +260,25 @@ export async function createClientHarness(options = {}) {
       if (!Object.hasOwn(fields, field)) return false;
       const accepted = options.formSet === undefined ? true : await options.formSet(field, value);
       if (!accepted) return false;
-      fields[field].set(value === true);
+      fields[field].set(value);
       return true;
     },
   };
+  const modelCatalogField = options.catalog === undefined ? null : makeField(options.catalog);
+  const modelReads = [];
   const disposers = [];
   let disposed = false;
   const Switch = ({ checked, onChange, label, disabled }) => React.createElement('button', {
     type: 'button', role: 'switch', 'aria-checked': checked, 'aria-label': label, disabled,
     onClick: () => { if (!disabled) onChange(!checked); },
   });
+  const Menu = ({ open, items = [], onSelect, anchor }) => React.createElement('div', { 'data-mock-menu': 'true', 'data-open': String(open) },
+    anchor,
+    open ? items.filter((item) => item.type === undefined).map((item) => React.createElement('button', {
+      key: String(item.id), type: 'button', 'data-menu-item': item.id, disabled: item.disabled,
+      onClick: () => { if (!item.disabled) onSelect(item.id); },
+    }, item.label)) : null);
+  const IconChevronDownOutlineRegular = () => React.createElement('svg');
   Object.assign(dom.window, clock, {
     document: dom.document,
     __DSH_SEER_TOKEN__: 'test-token',
@@ -276,7 +286,9 @@ export async function createClientHarness(options = {}) {
       if (id !== 'dsh-seer') throw new Error(`Unexpected module id: ${id}`);
       plugin = factory((name) => {
         if (name === 'react') return React;
-        if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Switch };
+        if (name === '@deepseek-ai/dsh-client-ui-primitives/client') {
+          return options.menu === false ? { Switch } : { Switch, Menu, IconChevronDownOutlineRegular };
+        }
         throw new Error(`Unexpected module: ${name}`);
       });
     } },
@@ -354,6 +366,24 @@ export async function createClientHarness(options = {}) {
       if (typeof disposer === 'function') disposers.push(disposer);
       return disposer;
     },
+    inject: (services, activate) => {
+      if (!Array.isArray(services) || !services.includes('modelDirectories') || modelCatalogField === null) return;
+      activate({
+        modelDirectories: {
+          catalogState: modelCatalogField.ref,
+          readCatalog: async () => {
+            modelReads.push(true);
+            if (options.catalogAfterRead !== undefined) modelCatalogField.set(options.catalogAfterRead);
+            return modelCatalogField.get();
+          },
+        },
+        effect: (fn) => {
+          const disposer = fn();
+          if (typeof disposer === 'function') disposers.push(disposer);
+          return disposer;
+        },
+      });
+    },
     locale: { register: () => () => {} },
     configForms: {
       get: (namespace) => {
@@ -367,6 +397,7 @@ export async function createClientHarness(options = {}) {
     },
   }, {
     enabled: fields.enabled.ref,
+    predictionModel: fields.predictionModel.ref,
     multiCandidate: fields.multiCandidate.ref,
     streaming: fields.streaming.ref,
     styleSamples: fields.styleSamples.ref,
@@ -403,14 +434,17 @@ export async function createClientHarness(options = {}) {
   };
   await flush();
   return {
-    ...dom, requests, cacheRequests, inserted, detailSlot,
+    ...dom, requests, cacheRequests, inserted, detailSlot, modelReads,
     enabled: () => fields.enabled.get(),
+    predictionModel: () => fields.predictionModel.get(),
     multiCandidate: () => fields.multiCandidate.get(),
     streaming: () => fields.streaming.get(),
     styleSamples: () => fields.styleSamples.get(),
     alertText: () => findElement(settings.output, (node) => node.props?.role === 'alert')?.props?.children?.[0],
     detailAlertText: (field) => findElement(findDetailRow(field), (node) => node.props?.role === 'alert')?.props?.children?.[0],
     detailChecked: (field) => findElement(findDetailRow(field), (node) => node.props?.role === 'switch')?.props?.['aria-checked'],
+    detailControl: (field, kind) => findElement(findDetailRow(field), (node) => node.props?.['data-dsh-seer'] === kind),
+    detailMenuItem: (field, itemId) => findElement(findDetailRow(field), (node) => node.props?.['data-menu-item'] === itemId),
     ghost: () => findElement(overlay.output, (node) => node.props?.['data-dsh-seer'] === 'ghost'),
     ghostText: () => {
       const ghost = findElement(overlay.output, (node) => node.props?.['data-dsh-seer'] === 'ghost');
