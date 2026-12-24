@@ -57,7 +57,12 @@ const isSkip = (text) => /^SKIP$/i.test(text);
 const isSkipPrefix = (text) => /^s(?:k(?:i(?:p)?)?)?$/i.test(text);
 const textOf = (content) => typeof content === 'string' ? content.trim() : !Array.isArray(content) ? ''
   : content.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n').trim();
-const messageText = (event) => event?.type === 'user/message' ? textOf(event.data?.content ?? event.data?.message?.content)
+const humanUserMessage = (event) => {
+  if (event?.type !== 'user/message') return false;
+  const source = event.data?.source ?? event.data?.message?.source;
+  return source == null || source.kind === 'user';
+};
+const messageText = (event) => event?.type === 'user/message' ? humanUserMessage(event) ? textOf(event.data?.content ?? event.data?.message?.content) : ''
   : event?.type === 'assistant/message' ? textOf(event.data?.message?.content ?? event.data?.content) : '';
 
 function shorten(text, limit, headRatio) {
