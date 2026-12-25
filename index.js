@@ -48,8 +48,8 @@ const SYSTEM_BASE = [
   "Use only facts already in the conversation. If a needed detail is unknown, respond the way this user naturally would (for example, ask the assistant to check, choose a sensible default, or say it is unavailable). Never invent user preferences, secrets, numbers, names, or permission to publish, delete, purchase, or send anything. Never answer on the assistant's behalf.",
   "Mirror the user's language, tone, formality, emoji, punctuation, and typical message length from the latest user message and writing-style samples. Write one complete, natural, sendable message, not a word-by-word completion. Prefer a single line under 120 characters where their style allows, always under 400 characters. Do not repeat an earlier user message word for word unless their style shows they habitually repeat it (such as \"继续\").",
 ].join('\n');
-const SYSTEM_SINGLE = `${SYSTEM_BASE}\nReturn only the predicted message: no explanation, label, outer quotes, alternatives, or markdown. If no plausible user follow-up exists, return exactly SKIP.`;
-const SYSTEM_MULTI = `${SYSTEM_BASE}\nReturn up to ${MAX_CANDIDATES} distinct plausible next user messages, one per line, most likely first. Each line must be a complete single-line message with a meaningfully different intent or next step, with no numbering, bullets, quotes, labels, or markdown. Return only those lines, or return exactly SKIP if none exists.`;
+const SYSTEM_SINGLE = `${SYSTEM_BASE}\nReturn only the predicted message as plain text, never JSON, a list, or a content-block array: no explanation, label, outer quotes, alternatives, or markdown. If no plausible user follow-up exists, return exactly SKIP.`;
+const SYSTEM_MULTI = `${SYSTEM_BASE}\nReturn up to ${MAX_CANDIDATES} distinct plausible next user messages as plain text lines, never JSON, one per line, most likely first. Each line must be a complete single-line message with a meaningfully different intent or next step, with no numbering, bullets, quotes, labels, or markdown. Return only those lines, or return exactly SKIP if none exists.`;
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const cancelledError = () => Object.assign(new Error('prediction cancelled'), { [ABORTED]: true });
@@ -237,17 +237,45 @@ const cacheWrite = (cache, key, value) => {
   if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value);
 };
 
+function jsonTextBlocks(raw) {
+  const text = raw.trim();
+  if (!((text.startsWith('[') && text.endsWith(']')) || (text.startsWith('{') && text.endsWith('}')))) return undefined;
+  let value;
+  try { value = JSON.parse(text); } catch { return undefined; }
+  const blocks = Array.isArray(value) ? value : [value];
+  if (blocks.length === 0) return undefined;
+  const parts = [];
+  for (const block of blocks) {
+    if (block === null || typeof block !== 'object' || Array.isArray(block)) return undefined;
+    if (typeof block.text !== 'string') return undefined;
+    if (!Object.keys(block).every((key) => key === 'text' || key === 'type' || key === 'role')) return undefined;
+    if (block.type !== undefined && block.type !== 'text') return undefined;
+    const part = block.text.trim();
+    if (part !== '') parts.push(part);
+  }
+  return parts.length > 0 ? parts.join('\n') : undefined;
+}
+function unwrapModelText(raw) {
+  const trimmed = raw.trim();
+  return jsonTextBlocks(trimmed) ?? trimmed;
+}
 function cleanCandidate(raw) {
   let text = raw.trim().replace(BULLET, '');
   const quoted = text.length >= 2 && ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith('“') && text.endsWith('”')));
   return quoted ? text.slice(1, -1).trim() : text;
 }
 function previewOf(text, multi) {
+  let source = text.trimStart();
+  if (source.startsWith('[') || source.startsWith('{')) {
+    const unwrapped = jsonTextBlocks(source);
+    if (unwrapped !== undefined) source = unwrapped;
+    else if (!/[}\]]\s*$/.test(source)) return '';
+  }
   if (!multi) {
-    const trimmed = text.trimStart();
+    const trimmed = source.trimStart();
     return trimmed === '' || isSkipPrefix(trimmed) ? '' : Array.from(trimmed).slice(0, MAX_SUGGESTION).join('');
   }
-  let line = text.split(/\r?\n/, 1)[0].trimStart();
+  let line = source.split(/\r?\n/, 1)[0].trimStart();
   if (isSkipPrefix(line)) return '';
   line = line.replace(BULLET, '').trimStart();
   return isSkipPrefix(line) ? '' : Array.from(line).slice(0, MAX_SUGGESTION).join('');
@@ -288,8 +316,8 @@ async function predict(ctx, runtime, sessionId, signal, options) {
   if (cachedOnly) return emptyResult('cache-miss');
 
   if (route === undefined) throw httpError('No model route is available for this Session', 409);
-  const ask = multi ? 'Predict up to 3 distinct next messages for the user, one per line. Return SKIP if none.'
-    : "Predict the user's next message. Return only that message, or SKIP.";
+  const ask = multi ? 'Predict up to 3 distinct next messages for the user, one per line in plain text. Return SKIP if none.'
+    : "Predict the user's next message in plain text (not JSON). Return only that message, or SKIP.";
   const stream = ctx.llm.stream({
     provider: route.provider, model: route.model, system: multi ? SYSTEM_MULTI : SYSTEM_SINGLE,
     maxTokens: multi ? MAX_TOKENS * 2 : MAX_TOKENS, temperature: multi ? 0.45 : 0.2,
@@ -313,7 +341,7 @@ async function predict(ctx, runtime, sessionId, signal, options) {
   if (finish?.kind === 'error') throw new Error(finish.failure?.message ?? 'model call failed');
   if (finish?.kind === 'aborted') throw cancelledError();
 
-  const parsed = parseCandidates(text, multi);
+  const parsed = parseCandidates(unwrapModelText(text), multi);
   if (!parsed.items.length) return emptyResult(parsed.reason);
   const result = { suggestion: parsed.items[0], suggestions: parsed.items, model: { provider: route.provider, model: route.model } };
   cacheWrite(runtime.cache, key, result);

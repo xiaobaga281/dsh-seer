@@ -336,6 +336,33 @@ test('handles plain text content, escapes, quotes, SKIP and oversized output', a
   assert.equal(Array.from(emoji.body.suggestion).length, 300);
 });
 
+test('unwraps JSON content-block text without swallowing ordinary JSON replies', async () => {
+  const wrapped = await setup({ text: '[{"text":"按你建议的修复顺序，先修内核传输层的重复实现，并同步 connectionFailure 的行为"}]' }).request();
+  assert.equal(wrapped.body.suggestion, '按你建议的修复顺序，先修内核传输层的重复实现，并同步 connectionFailure 的行为');
+  const blocks = await setup({ text: '[{"type":"text","text":"第一条"},{"type":"text","text":"第二条"}]' }).request();
+  assert.equal(blocks.body.suggestion, '第一条\n第二条');
+  const object = await setup({ text: '{"role":"user","text":"继续"}' }).request();
+  assert.equal(object.body.suggestion, '继续');
+  const multi = setup({ config: { enabled: true, multiCandidate: true }, text: '[{"text":"第一条"},{"text":"第二条"}]' });
+  assert.deepEqual((await multi.request({ sessionId: 'session-1', multiCandidate: true })).body.suggestions, ['第一条', '第二条']);
+  for (const text of ['[1, 2, 3]', '{"a":1}', '[{"text":1}]']) {
+    assert.equal((await setup({ text }).request()).body.suggestion, text);
+  }
+});
+
+test('streaming preview hides a JSON content-block wrapper until it resolves', async () => {
+  const host = setup({
+    config: { enabled: true, streaming: { get: () => true } },
+    stream: () => (async function* () {
+      for (const chunk of ['[{', '"text":"按你建议', '的修复顺序"}]']) yield { type: 'text-delta', text: chunk };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    })(),
+  });
+  const response = await host.request({ sessionId: 'session-1', streaming: true });
+  assert.deepEqual(response.events.filter((event) => event.type === 'preview').map((event) => event.text), ['按你建议的修复顺序']);
+  assert.equal(response.events.at(-1).suggestion, '按你建议的修复顺序');
+});
+
 test('supports block-end text fallback and reports provider errors or cancellation', async () => {
   const block = setup({ stream: () => (async function* () { yield { type: 'block-end', block: { type: 'text', text: '请增加一个示例。' } }; })() });
   assert.equal((await block.request()).body.suggestion, '请增加一个示例。');

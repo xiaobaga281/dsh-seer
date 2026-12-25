@@ -1,6 +1,6 @@
 {
   "name": "dsh-seer",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Predicts your next chat message in DeepSeek Harness as ghost text (Tab to insert), with writing-style samples and optional multi-candidate and streaming preview.",
   "license": "MIT",
   "repository": {
