@@ -33,6 +33,7 @@ window.__ModuleLoader__.load({
 
     const CSS = '[data-composer-card]:has([data-dsh-seer="ghost"]) [data-composer-placeholder]{display:none!important}'
       + '[data-composer-card]:has([data-dsh-seer="ghost"]) > [data-composer-overlay]{position:relative;inset:auto;height:auto;min-height:36px;pointer-events:none}'
+      + '[data-composer-card]:has([data-dsh-seer="ghost"]) > [data-composer-overlay] > :not([data-dsh-seer="ghost"]){pointer-events:auto}'
       + '[data-composer-card]:has([data-dsh-seer="ghost"]) [data-input-scroll]{position:absolute;width:0;height:0;min-height:0;max-height:0;margin:0;overflow:hidden;pointer-events:none}'
       + '[data-dsh-seer="model-trigger"]{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:36px;padding:0 14px;border:0;border-radius:var(--dsw-radius-md,8px);background-color:var(--dsw-alias-bg-module-platform,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer;text-align:left}'
       + '[data-dsh-seer="model-trigger"]>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
