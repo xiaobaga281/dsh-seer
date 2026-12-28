@@ -309,7 +309,8 @@ test('the ghost wraps fully in the composer overlay without resizing the single-
   const style = client.document.getElementById('dsh-seer-style');
   assert.ok(style?.textContent.includes('[data-dsh-seer="ghost"]'));
   assert.ok(style.textContent.includes(':not([data-previewed])'));
-  assert.ok(style.textContent.includes('[data-input-scroll]'));
+  assert.ok(style.textContent.includes('[data-input-scroll]{position:absolute;top:8px;left:0;right:0;z-index:1;'));
+  assert.equal(style.textContent.includes('width:0;height:0'), false);
   assert.ok(style.textContent.includes('[data-composer-overlay]{position:relative;inset:auto;height:auto;min-height:36px'));
   assert.ok(style.textContent.includes('[data-composer-overlay] > :not([data-dsh-seer="ghost"]){pointer-events:auto}'));
   assert.equal(style.textContent.includes('[data-composer-input]'), false);
